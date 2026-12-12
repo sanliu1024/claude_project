@@ -1,36 +1,61 @@
--- 在 Supabase SQL Editor 中运行此脚本
+BEGIN;
 
--- 创建 files 表（支持文件夹）
-CREATE TABLE IF NOT EXISTS files (
-  id TEXT PRIMARY KEY,
-  name TEXT NOT NULL,
-  content TEXT DEFAULT '',
-  is_folder BOOLEAN DEFAULT FALSE,
-  parent_id TEXT,
-  path TEXT DEFAULT '/',
-  created_at TIMESTAMP WITH TIME ZONE DEFAULT timezone('utc'::text, now()) NOT NULL,
-  updated_at TIMESTAMP WITH TIME ZONE DEFAULT timezone('utc'::text, now()) NOT NULL
+CREATE TABLE IF NOT EXISTS public.files (
+    id TEXT PRIMARY KEY,
+    name TEXT NOT NULL,
+    content TEXT DEFAULT '',
+    is_folder BOOLEAN DEFAULT FALSE,
+    parent_id TEXT,
+    path TEXT DEFAULT '/',
+    created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 
--- 创建更新时间触发器
-CREATE OR REPLACE FUNCTION update_updated_at_column()
-RETURNS TRIGGER AS $$
+ALTER TABLE public.files
+    ADD COLUMN IF NOT EXISTS is_folder BOOLEAN DEFAULT FALSE,
+    ADD COLUMN IF NOT EXISTS parent_id TEXT,
+    ADD COLUMN IF NOT EXISTS path TEXT DEFAULT '/';
+
+-- Keep legacy rows even if they refer to a parent that no longer exists.
+DO $$
 BEGIN
-  NEW.updated_at = timezone('utc'::text, now());
-  RETURN NEW;
+    IF NOT EXISTS (
+        SELECT 1 FROM pg_constraint
+        WHERE conname = 'files_parent_id_fkey' AND conrelid = 'public.files'::regclass
+    ) THEN
+        ALTER TABLE public.files
+            ADD CONSTRAINT files_parent_id_fkey
+            FOREIGN KEY (parent_id) REFERENCES public.files (id) ON DELETE CASCADE NOT VALID;
+    END IF;
 END;
-$$ LANGUAGE plpgsql;
+$$;
 
+CREATE INDEX IF NOT EXISTS files_parent_id_idx ON public.files (parent_id);
+
+CREATE OR REPLACE FUNCTION public.update_updated_at_column()
+RETURNS TRIGGER
+LANGUAGE plpgsql
+SET search_path = ''
+AS $$
+BEGIN
+    NEW.updated_at = now();
+    RETURN NEW;
+END;
+$$;
+
+DROP TRIGGER IF EXISTS update_files_updated_at ON public.files;
 CREATE TRIGGER update_files_updated_at
-  BEFORE UPDATE ON files
-  FOR EACH ROW
-  EXECUTE FUNCTION update_updated_at_column();
+    BEFORE UPDATE ON public.files
+    FOR EACH ROW
+    EXECUTE FUNCTION public.update_updated_at_column();
 
--- 启用行级安全（可选，如需认证）
-ALTER TABLE files ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.files ENABLE ROW LEVEL SECURITY;
 
--- 允许所有操作（开发环境，生产环境建议添加认证）
+-- This repository uses a shared, anonymous demo workspace.
+GRANT SELECT, INSERT, UPDATE, DELETE ON public.files TO anon, authenticated;
+DROP POLICY IF EXISTS "Enable all access for all users" ON public.files;
 CREATE POLICY "Enable all access for all users"
-  ON files FOR ALL
-  USING (true)
-  WITH CHECK (true);
+    ON public.files FOR ALL TO anon, authenticated
+    USING (true) WITH CHECK (true);
+
+COMMIT;
