@@ -30,10 +30,9 @@ test('local HTTP API serves the editor and persists a nested file lifecycle', as
 
     const page = await request('/');
     assert.equal(page.status, 200);
-    assert.match(await page.text(), /\/assets\/editor\.js/);
-    assert.equal((await request('/assets/editor.css')).status, 200);
-    assert.equal((await request('/assets/editor.js')).status, 200);
-    assert.equal((await request('/assets/files-api.js')).status, 200);
+    assert.match(await page.text(), /\/build\/workspace\.js/);
+    assert.equal((await request('/build/workspace.css')).status, 200);
+    assert.equal((await request('/build/workspace.js')).status, 200);
 
     const list = await request(endpoint);
     assert.equal(list.headers.get('cache-control'), 'no-store');

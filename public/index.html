@@ -1,85 +1,129 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="zh-CN" data-theme="light">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>技术博客 - Markdown 编辑器</title>
-    <link rel="preconnect" href="https://fonts.googleapis.com">
-    <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
-    <script defer src="https://cdn.jsdelivr.net/npm/marked@18.4.1/lib/marked.umd.js"></script>
-    <script defer src="https://cdn.jsdelivr.net/npm/dompurify@3.5.1/dist/purify.min.js"></script>
-    <link rel="stylesheet" href="/assets/editor.css">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="theme-color" content="#f6f7f2">
+    <title>墨页 · Markdown 编辑器</title>
+    <link rel="icon" type="image/svg+xml" href="/icon.svg">
+    <link rel="stylesheet" href="/build/workspace.css">
 </head>
 <body>
-    <div class="header">
-        <div class="header-left">
-            <div class="logo">
-                <div class="logo-icon">&lt;/&gt;</div>
-                <span>技术博客</span>
+    <header class="topbar">
+        <button type="button" class="icon-button" id="sidebarToggle" title="显示或隐藏侧栏" aria-label="显示或隐藏侧栏" aria-controls="sidebar" aria-expanded="true"><i data-lucide="panel-left"></i></button>
+        <a class="brand" href="/" aria-label="墨页首页"><span class="brand-icon"><i data-lucide="feather"></i></span><span>墨页</span></a>
+        <div class="mode-switch" aria-label="文档模式">
+            <button type="button" data-mode="write" aria-pressed="true" title="编辑"><i data-lucide="pen-line"></i><span>编辑</span></button>
+            <button type="button" data-mode="source" aria-pressed="false" title="源码 (Ctrl/Cmd + /)"><i data-lucide="code-xml"></i><span>源码</span></button>
+            <button type="button" data-mode="read" aria-pressed="false" title="阅读"><i data-lucide="book-open"></i><span>阅读</span></button>
+        </div>
+        <div class="top-actions">
+            <button type="button" class="icon-button" id="focusToggle" aria-pressed="false" title="专注模式 (F8)" aria-label="专注模式"><i data-lucide="maximize"></i></button>
+            <button type="button" class="icon-button" id="typewriterToggle" aria-pressed="false" title="打字机模式 (F9)" aria-label="打字机模式"><i data-lucide="text-cursor"></i></button>
+            <button type="button" class="icon-button" id="themeToggle" aria-pressed="false" title="切换浅色或深色" aria-label="切换浅色或深色"><i data-lucide="moon"></i></button>
+            <details class="menu export-menu" id="exportMenu">
+                <summary title="导出文档"><i data-lucide="download"></i><span>导出</span></summary>
+                <div class="menu-body">
+                    <button type="button" data-export="markdown">Markdown (.md)</button>
+                    <button type="button" data-export="html">HTML (.html)</button>
+                    <button type="button" data-export="print">打印 / 保存 PDF</button>
+                </div>
+            </details>
+        </div>
+    </header>
+
+    <main class="workspace">
+        <aside id="sidebar" class="sidebar" aria-label="文档导航">
+            <div class="sidebar-tabs" aria-label="侧栏视图">
+                <button type="button" data-panel="files" aria-pressed="true"><i data-lucide="files"></i>文件</button>
+                <button type="button" data-panel="outline" aria-pressed="false"><i data-lucide="list-tree"></i>大纲</button>
             </div>
-            <div class="toolbar">
-                <div class="new-dropdown">
-                    <button class="btn btn-primary" data-action="toggleNewMenu">+ 新建</button>
-                    <div class="new-dropdown-menu" id="newMenu">
-                        <div class="location-selector">
-                            <div class="location-label">保存位置</div>
-                            <div class="location-tree" id="locationTree"></div>
+            <div id="filesPanel" class="sidebar-panel">
+                <div class="files-actions">
+                    <details class="menu create-menu" id="createMenu">
+                        <summary><i data-lucide="plus"></i>新建</summary>
+                        <div class="menu-body">
+                            <label for="parentSelect">保存位置</label>
+                            <select id="parentSelect"></select>
+                            <button type="button" id="newFile"><i data-lucide="file-plus"></i>Markdown 文档</button>
+                            <button type="button" id="newFolder"><i data-lucide="folder-plus"></i>文件夹</button>
                         </div>
-                        <div class="new-dropdown-divider"></div>
-                        <div class="new-dropdown-item" data-action="newFile">
-                            <span class="icon">📄</span>
-                            新建 Markdown 文件
-                        </div>
-                        <div class="new-dropdown-item" data-action="newFolder">
-                            <span class="icon">📁</span>
-                            新建文件夹
-                        </div>
+                    </details>
+                    <button type="button" class="small-button" id="importFile" title="导入本地 Markdown"><i data-lucide="upload"></i>导入</button>
+                </div>
+                <label class="search"><i data-lucide="search"></i><input type="search" id="search" placeholder="搜索文件" aria-label="搜索文件"></label>
+                <div id="fileTree" class="file-tree"></div>
+            </div>
+            <div id="outlinePanel" class="sidebar-panel" hidden>
+                <nav id="outline" class="outline" aria-label="文档标题"></nav>
+            </div>
+        </aside>
+
+        <section class="document" aria-label="文档">
+            <div class="document-bar">
+                <div class="document-title"><i data-lucide="file-text"></i><strong id="documentName">未命名.md</strong></div>
+                <button type="button" class="small-button" id="saveFile" title="保存 (Ctrl/Cmd + S)"><i data-lucide="save"></i><span>保存</span></button>
+            </div>
+            <div class="format-bar" id="formatBar" role="group" aria-label="文档格式">
+                <div class="tool-group">
+                    <button type="button" class="icon-button" data-format="undo" title="撤销" aria-label="撤销"><i data-lucide="undo-2"></i></button>
+                    <button type="button" class="icon-button" data-format="redo" title="重做" aria-label="重做"><i data-lucide="redo-2"></i></button>
+                </div>
+                <div class="tool-group">
+                    <select id="blockType" aria-label="段落样式">
+                        <option value="0">正文</option>
+                        <option value="1">一级标题</option><option value="2">二级标题</option><option value="3">三级标题</option>
+                        <option value="4">四级标题</option><option value="5">五级标题</option><option value="6">六级标题</option>
+                    </select>
+                </div>
+                <div class="tool-group">
+                    <button type="button" class="icon-button" data-format="bold" title="粗体" aria-label="粗体" aria-pressed="false"><i data-lucide="bold"></i></button>
+                    <button type="button" class="icon-button" data-format="italic" title="斜体" aria-label="斜体" aria-pressed="false"><i data-lucide="italic"></i></button>
+                    <button type="button" class="icon-button" data-format="strike" title="删除线" aria-label="删除线" aria-pressed="false"><i data-lucide="strikethrough"></i></button>
+                    <button type="button" class="icon-button" data-format="code" title="行内代码" aria-label="行内代码" aria-pressed="false"><i data-lucide="code"></i></button>
+                </div>
+                <div class="tool-group">
+                    <button type="button" class="icon-button" data-format="bulletList" title="无序列表" aria-label="无序列表" aria-pressed="false"><i data-lucide="list"></i></button>
+                    <button type="button" class="icon-button" data-format="orderedList" title="有序列表" aria-label="有序列表" aria-pressed="false"><i data-lucide="list-ordered"></i></button>
+                    <button type="button" class="icon-button" data-format="taskList" title="任务清单" aria-label="任务清单" aria-pressed="false"><i data-lucide="list-checks"></i></button>
+                    <button type="button" class="icon-button" data-format="blockquote" title="引用" aria-label="引用" aria-pressed="false"><i data-lucide="quote"></i></button>
+                </div>
+                <details class="menu insert-menu" id="insertMenu">
+                    <summary><i data-lucide="plus"></i>插入<i class="chevron" data-lucide="chevron-down"></i></summary>
+                    <div class="menu-body">
+                        <button type="button" data-format="link"><i data-lucide="link"></i>链接</button>
+                        <button type="button" data-format="image"><i data-lucide="image"></i>图片链接</button>
+                        <button type="button" data-format="table"><i data-lucide="table"></i>表格</button>
+                        <button type="button" data-format="codeBlock"><i data-lucide="square-code"></i>代码块</button>
+                        <button type="button" data-format="inlineMath"><i data-lucide="sigma"></i>行内公式</button>
+                        <button type="button" data-format="blockMath"><i data-lucide="radical"></i>独立公式</button>
+                        <button type="button" data-format="rule"><i data-lucide="minus"></i>分隔线</button>
                     </div>
+                </details>
+            </div>
+            <div class="table-tools" id="tableTools" role="group" aria-label="表格操作" hidden>
+                <button type="button" data-format="addRowAfter">下方加行</button>
+                <button type="button" data-format="addColumnAfter">右侧加列</button>
+                <button type="button" data-format="deleteRow">删除行</button>
+                <button type="button" data-format="deleteColumn">删除列</button>
+                <button type="button" data-format="deleteTable">删除表格</button>
+            </div>
+            <div id="sourceNote" class="source-note" hidden>这篇文档含有需保留的 Markdown 扩展语法，可在源码模式继续编辑。</div>
+            <div id="documentScroll" class="document-scroll">
+                <div class="paper">
+                    <div id="richEditor" class="rich-editor"></div>
+                    <textarea id="sourceEditor" class="source-editor" aria-label="Markdown 源码" placeholder="输入 Markdown…" spellcheck="false" hidden></textarea>
+                    <article id="readingFallback" class="prose" hidden></article>
                 </div>
-                <button class="btn" data-action="openFile">导入</button>
-                <button class="btn" data-action="handleSaveClick">保存</button>
-                <button class="edit-mode-toggle" id="editModeToggle" data-action="toggleEditMode" title="切换编辑模式">
-                    <span class="icon">✏️</span>
-                    <span id="editModeText">编辑</span>
-                </button>
             </div>
-        </div>
-        <button class="theme-toggle" data-action="toggleTheme" title="切换主题">
-            <span id="themeIcon">🌙</span>
-        </button>
-    </div>
-    <div class="container">
-        <div class="sidebar">
-            <div class="sidebar-header">
-                <div class="sidebar-title">文件浏览器</div>
-                <input type="text" class="search-box" placeholder="搜索..." id="searchBox">
-            </div>
-            <div class="file-list folder-tree" id="fileList"></div>
-        </div>
-        <div class="main">
-            <div class="editor-container">
-                <div class="editor-header">
-                    <span class="editor-title" id="filename">未命名.md</span>
-                    <span class="status" id="status">已保存</span>
-                </div>
-                <textarea id="input" placeholder="开始写作..."></textarea>
-            </div>
-            <div class="preview-container">
-                <div class="preview-content preview" id="output"></div>
-            </div>
-        </div>
-    </div>
-    <input type="file" id="fileInput" accept=".md,.txt">
-    <div class="modal" id="renameModal">
-        <div class="modal-content">
-            <h3>重命名文件</h3>
-            <input type="text" id="renameInput" placeholder="新文件名">
-            <div class="modal-buttons">
-                <button class="btn" data-action="hideRenameModal">取消</button>
-                <button class="btn btn-primary" data-action="confirmRename">确定</button>
-            </div>
-        </div>
-    </div>
-    <script type="module" src="/assets/editor.js"></script>
+            <footer class="statusbar">
+                <span id="saveStatus" role="status">正在加载…</span>
+                <span id="documentStats"></span>
+            </footer>
+        </section>
+    </main>
+
+    <input type="file" id="filePicker" accept=".md,.markdown,.txt,text/markdown,text/plain" hidden>
+    <script type="module" src="/build/workspace.js"></script>
 </body>
 </html>

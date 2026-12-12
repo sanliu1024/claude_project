@@ -1,49 +1,51 @@
-# Markdown 编辑器
+# 墨页 · Markdown 编辑器
 
-在浏览器中编辑和预览 Markdown，支持自动保存、文件夹树、跨文件夹搜索、导入和导出，以及浅色和深色主题。前端使用原生 JavaScript，本地文件由 Express 保存为 JSON，云端部署使用 Supabase。
+墨页是在浏览器中直接排版和编辑 Markdown 的单栏工作区。文档始终以 Markdown 保存，可切换到源码或阅读视图。使用侧栏管理文件、搜索文件名，或通过大纲跳到文档标题。
 
-## 本地运行
+## 运行
 
-使用 Node.js 24 LTS。
+使用 Node.js 24。
 
 ```sh
 npm ci
 npm start
 ```
 
-打开 [http://localhost:3000](http://localhost:3000)。开发时可以使用 `npm run dev` 监听服务端代码变化。运行 `npm test` 执行测试。
+打开 [http://localhost:3000](http://localhost:3000)。`npm start` 会先构建前端。`npm run dev` 会监听前端源码，修改后可刷新浏览器。运行 `npm test` 可构建前端并执行测试。
 
 | 环境变量 | 用途 | 默认值 |
 | --- | --- | --- |
-| `PORT` | 本地 Express 端口 | `3000` |
+| `PORT` | 本地端口 | `3000` |
 | `DATA_FILE` | 本地 JSON 数据路径 | `./data/files.json` |
 
-需要修改本地配置时，将 [.env.example](.env.example) 复制为 `.env`。如果已有旧版 `/data/files.json`，启动时会优先读取它；也可以通过 `DATA_FILE` 指定具体路径。首次打开空工作区时，页面会创建两篇示例文档。
+可以复制 [.env.example](.env.example) 为 `.env` 自定义配置。已有的旧版 `/data/files.json` 会继续使用，也可通过 `DATA_FILE` 指定路径。
 
-## 使用
+## 编辑与导出
 
-| 操作 | 方法 |
+- 在富文本视图用工具栏设置标题、粗体、斜体、列表、任务清单和引用。可插入表格、链接、图片链接、带语法高亮的代码块和 LaTeX 公式。
+- 双击代码块可设置代码语言。标记为 `mermaid` 的围栏代码在阅读模式渲染为图表。
+- 在源码模式可原样编辑 Markdown。检测到 YAML 前置元数据、脚注、引用式链接定义或原始 HTML 时，编辑器保留源码，避免富文本转换丢失这些标记。旧版浏览器文件和待同步草稿可在本机继续打开。
+- 支持导出 Markdown、HTML，以及使用浏览器打印对话框保存 PDF。
+
+| 快捷键 | 操作 |
 | --- | --- |
-| 编辑或预览 | 点击工具栏的编辑或预览按钮，编辑时自动保存 |
-| 新建文件或文件夹 | 打开「新建」，可先选择保存位置 |
-| 搜索 | 在侧栏按文件名搜索，结果显示所在目录 |
-| 保存 | Ctrl/Cmd + S |
-| 导出 | Ctrl/Cmd + Shift + S |
-| 导入 | Ctrl/Cmd + O |
-| 新建 Markdown 文件 | Ctrl/Cmd + N |
-
-Markdown 预览从 jsDelivr 加载固定版本的 Marked 与 DOMPurify，加载失败时显示源文本。
+| Ctrl/Cmd + / | 切换富文本与源码 |
+| Ctrl/Cmd + S | 保存 |
+| Ctrl/Cmd + Shift + S | 导出 Markdown |
+| Ctrl/Cmd + O | 导入文档 |
+| Ctrl/Cmd + N | 新建文档 |
+| F8 | 切换专注模式 |
+| F9 | 切换打字机模式 |
 
 ## 项目结构
 
 | 路径 | 职责 |
 | --- | --- |
-| `public/` | HTML 页面、样式、编辑器逻辑和浏览器 API 客户端 |
-| `server.js` | 本地服务启动入口 |
-| `src/server/` | Express 应用和各运行环境共用的 API 逻辑 |
-| `src/storage/` | 本地 JSON 和 Supabase 存储实现 |
-| `api/`、`netlify/functions/` | Vercel 和 Netlify 的函数入口 |
-| `supabase-setup.sql` | Supabase 初始化及旧库升级 |
-| `test/` | API 和存储测试 |
+| `public/index.html` | 页面入口 |
+| `src/browser/` | 编辑器、工作区、文件导航和前端样式 |
+| `scripts/` | esbuild 构建与本地开发 |
+| `server.js`、`src/server/` | 本地服务与共用 API |
+| `src/storage/` | JSON、Netlify Blobs 和 Supabase 存储 |
+| `netlify/functions/`、`api/` | Netlify、Vercel 函数入口 |
 
-云端部署和升级步骤见[部署指南](docs/deployment.md)。接口路径及字段见[API 文档](docs/api.md)。提交规则见[贡献指南](CONTRIBUTING.md)。
+云端配置见[部署指南](docs/deployment.md)。接口见[API 文档](docs/api.md)。提交规则见[贡献指南](CONTRIBUTING.md)。

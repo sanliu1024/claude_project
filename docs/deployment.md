@@ -1,22 +1,23 @@
 # 云端部署
 
-## 配置 Supabase
+## Netlify
 
-1. 创建 Supabase 项目，并在 SQL Editor 执行仓库根目录的 [supabase-setup.sql](../supabase-setup.sql)。
-2. 在平台的函数运行环境设置 `SUPABASE_URL` 和 `SUPABASE_ANON_KEY`。后者可填 publishable key 或旧版 anon key。
-3. 此配置为匿名共享工作区。能够访问应用的用户可以读取、编辑和删除所有文件。请只在共享演示中使用这套权限。
+项目配置会运行 `npm run build` 并发布 `public/`，由 `netlify/functions/files.js` 服务文件接口。未设置 Supabase 环境变量时，Netlify 使用站点级 Blobs 存储，发布新版本后会继续使用同一存储。配置过 Supabase 的项目继续使用 Supabase。
 
-## 部署平台
+```sh
+npm ci
+npm run build
+npx netlify-cli deploy --prod --no-build
+```
 
-| 平台 | 项目设置 |
-| --- | --- |
-| Netlify | 导入仓库，使用根目录的 `netlify.toml`。构建使用 Node.js 24，函数运行版本可在平台环境变量中设置 `AWS_LAMBDA_JS_RUNTIME=nodejs24.x`。 |
-| Vercel | 导入仓库，使用 Other 框架预设和 Node.js 24，保留仓库的 `vercel.json`。 |
+命令目标应为当前本地目录已关联的站点。发布后打开首页并确认 `/api/files` 返回 JSON，编辑和保存文档后刷新验证持久化。也可在发布前用不带 `--prod` 的部署创建预览。站点级 Blobs 由同一个站点的部署共享。
 
-部署后，访问首页并验证新建文件夹、在其中新建文档、保存、刷新和搜索。新建文档和文件夹可用一次性测试条目，验证后清理。
+## Supabase 与 Vercel
 
-## 从旧版本升级
+Vercel 使用 Supabase，Netlify 也可显式配置使用它。将 `SUPABASE_URL` 和 `SUPABASE_ANON_KEY` 设置在函数运行环境，后者可填 publishable key 或旧版 anon key。必须同时配置两个值。
 
-部署新版前，在已有 Supabase 项目重新执行 SQL 脚本。脚本可重复运行，会保留现有记录并补齐目录字段、父目录约束及索引。删除目录后，数据库按 `parent_id` 同时删除其下的文件和子目录。旧记录中已经缺失父目录的条目会被保留。
+在 Supabase SQL Editor 执行 [supabase-setup.sql](../supabase-setup.sql)。从旧版升级时重复执行即可补齐目录字段及约束。已有记录会保留，删除目录时数据库会按 `parent_id` 级联删除子项。
 
-已有本地数据可继续使用原 JSON 文件。若要迁移位置，将原文件复制到目标路径，并设置 `DATA_FILE`。
+## 数据访问
+
+默认部署是匿名共享工作区。拥有站点访问权限的人可以读取和修改共享文档。浏览器中的旧版缓存和待恢复草稿会优先在本机保留，显式点击保存才会上传标记为待恢复的内容。

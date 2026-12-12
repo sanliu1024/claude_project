@@ -1,4 +1,9 @@
-import { handleCloudFiles } from '../../src/server/cloud.js';
+import { createFilesHandler } from '../../src/server/files.js';
+import { createNetlifyStore } from '../../src/storage/netlify.js';
+import { createSupabaseStore } from '../../src/storage/supabase.js';
+
+const useSupabase = Boolean(process.env.SUPABASE_URL || process.env.SUPABASE_ANON_KEY);
+const handleCloudFiles = createFilesHandler(useSupabase ? createSupabaseStore() : createNetlifyStore());
 
 export const config = { path: ['/api/files', '/api/files/:id'] };
 

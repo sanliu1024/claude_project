@@ -1,12 +1,20 @@
 const endpoint = '/api/files';
 
+export class FilesApiError extends Error {
+    constructor(status) {
+        super('Files API returned HTTP ' + status);
+        this.status = status;
+    }
+}
+
 async function request(path, method, data) {
     const response = await fetch(path, {
         method,
         headers: data === undefined ? undefined : { 'Content-Type': 'application/json' },
-        body: data === undefined ? undefined : JSON.stringify(data)
+        body: data === undefined ? undefined : JSON.stringify(data),
+        signal: AbortSignal.timeout(12000)
     });
-    if (!response.ok) throw new Error('Files API returned HTTP ' + response.status);
+    if (!response.ok) throw new FilesApiError(response.status);
     return response.status === 204 ? undefined : response.json();
 }
 
