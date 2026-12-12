@@ -12,6 +12,7 @@
     <header class="topbar">
         <button type="button" class="icon-button" id="sidebarToggle" title="显示或隐藏侧栏" aria-label="显示或隐藏侧栏" aria-controls="sidebar" aria-expanded="true"><i data-lucide="panel-left"></i></button>
         <a class="brand" href="/" aria-label="墨页首页"><span class="brand-icon"><i data-lucide="feather"></i></span><span>墨页</span></a>
+        <nav id="menubar" class="command-bar" role="menubar" aria-label="编辑器菜单"></nav>
         <div class="mode-switch" aria-label="文档模式">
             <button type="button" data-mode="write" aria-pressed="true" title="编辑"><i data-lucide="pen-line"></i><span>编辑</span></button>
             <button type="button" data-mode="source" aria-pressed="false" title="源码 (Ctrl/Cmd + /)"><i data-lucide="code-xml"></i><span>源码</span></button>
@@ -64,7 +65,7 @@
                 <div class="document-title"><i data-lucide="file-text"></i><strong id="documentName">未命名.md</strong></div>
                 <button type="button" class="small-button" id="saveFile" title="保存 (Ctrl/Cmd + S)"><i data-lucide="save"></i><span>保存</span></button>
             </div>
-            <div class="format-bar" id="formatBar" role="group" aria-label="文档格式">
+            <div class="format-bar" id="formatBar" role="group" aria-label="文档格式" hidden>
                 <div class="tool-group">
                     <button type="button" class="icon-button" data-format="undo" title="撤销" aria-label="撤销"><i data-lucide="undo-2"></i></button>
                     <button type="button" class="icon-button" data-format="redo" title="重做" aria-label="重做"><i data-lucide="redo-2"></i></button>
@@ -108,6 +109,23 @@
                 <button type="button" data-format="deleteColumn">删除列</button>
                 <button type="button" data-format="deleteTable">删除表格</button>
             </div>
+            <div class="document-search" id="documentSearch" role="search" aria-label="在当前文档中查找" hidden>
+                <div class="search-row">
+                    <label for="findText">查找</label>
+                    <input type="search" id="findText" placeholder="输入要查找的文字">
+                    <label class="search-option"><input id="findCase" type="checkbox">区分大小写</label>
+                    <span id="findCount" aria-live="polite"></span>
+                    <button type="button" id="findPrevious" title="上一个匹配 (Shift+F3)" aria-label="上一个匹配">↑</button>
+                    <button type="button" id="findNext" title="下一个匹配 (F3)" aria-label="下一个匹配">↓</button>
+                    <button type="button" id="findClose" title="关闭查找 (Esc)" aria-label="关闭查找">×</button>
+                </div>
+                <div class="search-row" id="replaceFields" hidden>
+                    <label for="replacementText">替换</label>
+                    <input type="text" id="replacementText" placeholder="替换为">
+                    <button type="button" id="replaceOne">替换</button>
+                    <button type="button" id="replaceAll">全部替换</button>
+                </div>
+            </div>
             <div id="sourceNote" class="source-note" hidden>这篇文档含有需保留的 Markdown 扩展语法，可在源码模式继续编辑。</div>
             <div id="documentScroll" class="document-scroll">
                 <div class="paper">
@@ -119,11 +137,19 @@
             <footer class="statusbar">
                 <span id="saveStatus" role="status">正在加载…</span>
                 <span id="documentStats"></span>
+                <span id="zoomDisplay" class="zoom-display" aria-label="文档缩放">100%</span>
             </footer>
         </section>
     </main>
 
     <input type="file" id="filePicker" accept=".md,.markdown,.txt,text/markdown,text/plain" hidden>
+    <dialog id="helpDialog" class="help-dialog" aria-labelledby="helpTitle">
+        <div class="help-heading">
+            <h2 id="helpTitle"></h2>
+            <form method="dialog"><button type="submit" class="icon-button" aria-label="关闭帮助">×</button></form>
+        </div>
+        <div id="helpContent"></div>
+    </dialog>
     <script type="module" src="/build/workspace.js"></script>
 </body>
 </html>

@@ -19,7 +19,8 @@ export function needsSourceMode(markdown) {
     if (Object.keys(tokens.links).length) return true;
     let sourceOnly = false;
     marked.walkTokens(tokens, token => {
-        if (token.type === 'html' || (token.type !== 'code' && token.type !== 'codespan' &&
+        if ((token.type === 'html' && (token.block || !/^<\/?u>$/i.test(token.raw))) ||
+            (token.type !== 'code' && token.type !== 'codespan' &&
             typeof token.text === 'string' && /\[\^[^\]]+\]/.test(token.text))) sourceOnly = true;
     });
     return sourceOnly;
@@ -102,14 +103,24 @@ function promptUrl(label, protocols, value = '') {
 export function runFormat(editor, action) {
     const chain = editor.chain().focus();
     const commands = {
-        undo: 'undo', redo: 'redo', bold: 'toggleBold', italic: 'toggleItalic',
+        undo: 'undo', redo: 'redo', bold: 'toggleBold', italic: 'toggleItalic', underline: 'toggleUnderline',
         strike: 'toggleStrike', code: 'toggleCode', bulletList: 'toggleBulletList',
         orderedList: 'toggleOrderedList', taskList: 'toggleTaskList',
-        blockquote: 'toggleBlockquote', rule: 'setHorizontalRule',
+        blockquote: 'toggleBlockquote', rule: 'setHorizontalRule', lineBreak: 'setHardBreak',
+        clearMarks: 'unsetAllMarks',
         addRowAfter: 'addRowAfter', addColumnAfter: 'addColumnAfter',
         deleteRow: 'deleteRow', deleteColumn: 'deleteColumn', deleteTable: 'deleteTable'
     };
     if (commands[action]) return chain[commands[action]]().run();
+    if (action.startsWith('heading')) {
+        const level = Number(action.slice(7));
+        return level ? chain.setHeading({ level }).run() : chain.setParagraph().run();
+    }
+    if (action === 'unlink') return chain.extendMarkRange('link').unsetLink().run();
+    if (action === 'indent' || action === 'outdent') {
+        const type = editor.isActive('taskItem') ? 'taskItem' : 'listItem';
+        return action === 'indent' ? chain.sinkListItem(type).run() : chain.liftListItem(type).run();
+    }
 
     if (action === 'table') return chain.insertTable({ rows: 3, cols: 3, withHeaderRow: true }).run();
     if (action === 'link') {

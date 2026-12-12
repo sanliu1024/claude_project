@@ -7,7 +7,7 @@ export async function renderDiagrams(article) {
     const diagrams = [...article.querySelectorAll('pre > code.language-mermaid')];
     if (!diagrams.length) return;
     mermaid.initialize({ startOnLoad: false, securityLevel: 'strict', suppressErrorRendering: true, htmlLabels: false,
-        theme: document.documentElement.dataset.theme === 'dark' ? 'dark' : 'neutral' });
+        theme: ['dark', 'slate'].includes(document.documentElement.dataset.theme) ? 'dark' : 'neutral' });
 
     for (const code of diagrams) {
         const block = code.parentElement;

@@ -9,7 +9,10 @@ import {
 import DOMPurify from 'dompurify';
 import { EditorState } from '@tiptap/pm/state';
 import { createFile, listFiles, removeFile, updateFile } from './files-api.js';
+import { createDocumentSearch } from './document-search.js';
+import { showHelp, useClipboard } from './editor-actions.js';
 import { cacheDrafts, cacheFiles, readCachedFiles, readDrafts, readPreference, writePreference } from './local-state.js';
+import { createMenubar, menus } from './menubar.js';
 import { createRichEditor, markdownHeadings, needsSourceMode, renderMarkdown, runFormat } from './rich-editor.js';
 import { folderNames, renderOutline, renderTree } from './tree-view.js';
 
@@ -35,6 +38,9 @@ const expanded = new Set(Object.keys(storedExpansion).filter(id => storedExpansi
 const files = new Map();
 const saveQueues = new Map();
 const mobile = window.matchMedia('(max-width: 760px)');
+const themes = new Set(['light', 'paper', 'dark', 'slate']);
+const themeColors = { light: '#f6f7f2', paper: '#f3e9d7', dark: '#1a211d', slate: '#222a36' };
+const commands = new Map(menus.flatMap(menu => menu.sections.flat()).map(item => [item.id, item]));
 
 let activeId = null;
 let saveTimer;
@@ -47,6 +53,8 @@ let sourceOnly = false;
 let documentAvailable = false;
 let focusBlock;
 let caretFrame;
+let toolbarVisible = readPreference('markdown-editor:toolbar', false) === true;
+let zoom = 100;
 
 const iconify = () => createIcons({ icons, attrs: { 'aria-hidden': 'true' } });
 const editor = createRichEditor(richHost, {
@@ -61,6 +69,10 @@ const editor = createRichEditor(richHost, {
         updateCaretView(currentEditor);
     },
     onCodeLanguage: () => runFormat(editor, 'codeLanguage')
+});
+const documentSearch = createDocumentSearch({
+    panel: byId('documentSearch'), rich: editor, source, reader,
+    getMode: () => mode, onSourceEdit: recordChange
 });
 
 function activeFile() {
@@ -160,11 +172,25 @@ function updateCaretView(currentEditor) {
 }
 
 function setTheme(theme) {
+    if (!themes.has(theme)) theme = 'light';
     document.documentElement.dataset.theme = theme;
-    document.querySelector('meta[name="theme-color"]').content = theme === 'dark' ? '#1a211d' : '#f6f7f2';
-    byId('themeToggle').setAttribute('aria-pressed', String(theme === 'dark'));
+    document.querySelector('meta[name="theme-color"]').content = themeColors[theme];
+    byId('themeToggle').setAttribute('aria-pressed', String(theme === 'dark' || theme === 'slate'));
     writePreference('theme', theme);
     if (mode === 'read') void renderReader();
+}
+
+function setToolbar(visible) {
+    toolbarVisible = visible;
+    writePreference('markdown-editor:toolbar', visible);
+    byId('formatBar').hidden = mode !== 'write' || !documentAvailable || !visible;
+}
+
+function setZoom(percent) {
+    zoom = Number.isFinite(percent) ? Math.min(160, Math.max(70, percent)) : 100;
+    document.documentElement.style.setProperty('--document-scale', String(zoom / 100));
+    writePreference('markdown-editor:zoom', zoom);
+    byId('zoomDisplay').textContent = zoom + '%';
 }
 
 function refreshTree() {
@@ -218,6 +244,7 @@ async function renderReader() {
         for (const input of reader.querySelectorAll('input')) input.disabled = true;
     }
     if (panel === 'outline') refreshOutline();
+    documentSearch.refresh();
     if (reader.querySelector('code.language-mermaid')) {
         const { renderDiagrams } = await import('./diagrams.js');
         if (version === readerVersion) await renderDiagrams(reader);
@@ -234,13 +261,14 @@ function setMode(next) {
     richHost.hidden = mode !== 'write';
     source.hidden = mode !== 'source';
     reader.hidden = mode !== 'read';
-    byId('formatBar').hidden = mode !== 'write';
+    byId('formatBar').hidden = mode !== 'write' || !toolbarVisible;
     byId('tableTools').hidden = mode !== 'write' || !editor.isActive('table');
     for (const control of readFormats) control.disabled = mode !== 'write';
     editor.setEditable(mode === 'write', false);
     if (mode === 'write') loadRich(markdown);
     if (mode === 'source') source.value = markdown;
     if (mode === 'read') void renderReader();
+    else documentSearch.refresh();
     setTextSideEffects();
 }
 
@@ -276,6 +304,7 @@ function recordChange(markdown) {
     const cached = cacheDrafts(drafts) && cacheFiles(files);
     setStatus(cached ? '本机已记录，待同步' : '浏览器存储不足，请及时导出', !cached);
     setTextSideEffects();
+    documentSearch.refresh();
     clearTimeout(saveTimer);
     const id = activeId;
     saveTimer = setTimeout(() => void saveDocument(id), 800);
@@ -402,6 +431,7 @@ async function deleteFile(id) {
 
 function showEmptyDocument() {
     documentAvailable = false;
+    documentSearch.close();
     byId('documentName').textContent = '未命名.md';
     byId('saveFile').disabled = true;
     editor.commands.clearContent(false);
@@ -462,6 +492,109 @@ async function exportDocument(format) {
         style + '</head><body>' + reader.innerHTML + '</body></html>', 'text/html;charset=utf-8');
 }
 
+function commandEnabled(item) {
+    const rich = documentAvailable && mode === 'write';
+    const editable = documentAvailable && mode !== 'read';
+    if (item.id === 'copy' || item.id === 'cut') {
+        return editable && (mode === 'source' ? source.selectionStart !== source.selectionEnd : !editor.state.selection.empty);
+    }
+    if (mode === 'write' && (item.id === 'undo' || item.id === 'redo')) return rich && editor.can()[item.id]();
+    if (item.id === 'indent' || item.id === 'outdent') {
+        const type = editor.isActive('taskItem') ? 'taskItem' : 'listItem';
+        return rich && (item.id === 'indent' ? editor.can().sinkListItem(type) : editor.can().liftListItem(type));
+    }
+    if (item.id === 'unlink') return rich && editor.isActive('link');
+    if (item.requires === 'document') return documentAvailable;
+    if (item.requires === 'editable') return editable;
+    if (item.requires === 'rich') return rich;
+    if (item.requires === 'table') return rich && editor.isActive('table');
+    if (item.requires === 'code') return rich && editor.isActive('codeBlock');
+    if (item.requires === 'fullscreen') return document.fullscreenEnabled;
+    return true;
+}
+
+function commandChecked(id) {
+    if (themes.has(id)) return document.documentElement.dataset.theme === id;
+    if (['write', 'source', 'read'].includes(id)) return mode === id;
+    if (id === 'sidebar') return !document.body.classList.contains('sidebar-closed');
+    if (id === 'toolbar') return toolbarVisible;
+    if (id === 'focus') return document.body.classList.contains('focus-mode');
+    if (id === 'typewriter') return document.body.classList.contains('typewriter-mode');
+    if (id === 'fullscreen') return Boolean(document.fullscreenElement);
+    if (id.startsWith('heading')) return (editor.getAttributes('heading').level ?? 0) === Number(id.slice(7));
+    return editor.isActive(id);
+}
+
+async function runCommand(id) {
+    const item = commands.get(id);
+    if (!item || !commandEnabled(item)) return;
+    if (themes.has(id)) { setTheme(id); return; }
+    if (['write', 'source', 'read'].includes(id)) { setMode(id); return; }
+    if (['html', 'markdown', 'print'].includes(id)) { await exportDocument(id); return; }
+    if (['shortcuts', 'syntax', 'about'].includes(id)) { showHelp(byId('helpDialog'), id); return; }
+    if (['cut', 'copy', 'copyMarkdown', 'paste'].includes(id)) {
+        try {
+            const hasSelection = mode === 'source' ? source.selectionStart !== source.selectionEnd : !editor.state.selection.empty;
+            if (id === 'copyMarkdown' && !hasSelection) await navigator.clipboard.writeText(activeMarkdown());
+            else await useClipboard(id, { source: mode === 'source' ? source : undefined, editor });
+        } catch {
+            setStatus('浏览器未授予剪贴板访问权限，请使用键盘复制或粘贴', true);
+        }
+        return;
+    }
+    switch (id) {
+        case 'new': newDocument(false); break;
+        case 'folder': newDocument(true); break;
+        case 'import': picker.click(); break;
+        case 'save': await saveDocument(activeId, true); break;
+        case 'rename': await renameFile(activeId); break;
+        case 'delete': await deleteFile(activeId); break;
+        case 'duplicate': {
+            const file = activeFile();
+            const name = window.prompt('副本名称', file.name.replace(/\.(md|markdown|txt)$/i, '') + ' 副本.md')?.trim();
+            if (name) await addDocument(name, { parentId: file.parentId, content: file.content });
+            break;
+        }
+        case 'find': documentSearch.open(false); break;
+        case 'replace': documentSearch.open(true); break;
+        case 'nextMatch': documentSearch.navigate(1); break;
+        case 'previousMatch': documentSearch.navigate(-1); break;
+        case 'selectAll':
+            if (mode === 'source') { source.focus(); source.select(); }
+            else editor.chain().focus().selectAll().run();
+            break;
+        case 'sidebar': setSidebar(!commandChecked('sidebar')); break;
+        case 'files':
+        case 'outline':
+            if (commandChecked('focus')) setFocusMode(false);
+            setSidebar(true);
+            setPanel(id);
+            break;
+        case 'toolbar':
+            if (!toolbarVisible && commandChecked('focus')) setFocusMode(false);
+            setToolbar(!toolbarVisible);
+            break;
+        case 'focus': setFocusMode(!commandChecked('focus')); break;
+        case 'typewriter': setTypewriterMode(!commandChecked('typewriter')); break;
+        case 'fullscreen':
+            try {
+                if (document.fullscreenElement) await document.exitFullscreen();
+                else await document.documentElement.requestFullscreen();
+            } catch { setStatus('当前浏览器无法进入全屏', true); }
+            break;
+        case 'zoomIn': setZoom(zoom + 10); break;
+        case 'zoomOut': setZoom(zoom - 10); break;
+        case 'zoomReset': setZoom(100); break;
+        default:
+            if (mode === 'source' && (id === 'undo' || id === 'redo')) {
+                source.focus();
+                document.execCommand(id);
+            } else runFormat(editor, id);
+    }
+}
+
+createMenubar(byId('menubar'), { enabled: commandEnabled, checked: commandChecked, execute: runCommand });
+
 for (const button of modeButtons) button.onclick = () => setMode(button.dataset.mode);
 for (const button of document.querySelectorAll('[data-panel]')) button.onclick = () => setPanel(button.dataset.panel);
 for (const button of document.querySelectorAll('[data-format]')) {
@@ -474,13 +607,10 @@ for (const button of document.querySelectorAll('[data-format]')) {
 }
 for (const button of document.querySelectorAll('[data-export]')) button.onclick = () => void exportDocument(button.dataset.export);
 byId('blockType').onchange = event => {
-    const level = Number(event.target.value);
-    const chain = editor.chain().focus();
-    if (level) chain.setHeading({ level }).run();
-    else chain.setParagraph().run();
+    runFormat(editor, 'heading' + event.target.value);
 };
 byId('sidebarToggle').onclick = () => setSidebar(document.body.classList.contains('sidebar-closed'));
-byId('themeToggle').onclick = () => setTheme(document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark');
+byId('themeToggle').onclick = () => setTheme(['dark', 'slate'].includes(document.documentElement.dataset.theme) ? 'light' : 'dark');
 byId('focusToggle').onclick = () => setFocusMode(!document.body.classList.contains('focus-mode'));
 byId('typewriterToggle').onclick = () => setTypewriterMode(!document.body.classList.contains('typewriter-mode'));
 byId('newFile').onclick = () => newDocument(false);
@@ -506,40 +636,39 @@ document.addEventListener('click', event => {
     }
 });
 document.addEventListener('keydown', event => {
-    if (event.key === 'Escape') for (const menu of document.querySelectorAll('details[open]')) menu.open = false;
-    if (event.key === 'F8') {
-        event.preventDefault();
-        setFocusMode(!document.body.classList.contains('focus-mode'));
+    if (event.defaultPrevented || byId('helpDialog').open) return;
+    if (event.key === 'Escape') {
+        for (const menu of document.querySelectorAll('details[open]')) menu.open = false;
+        documentSearch.close();
     }
-    if (event.key === 'F9') {
+    if (event.key === 'F10' && !event.shiftKey) {
         event.preventDefault();
-        setTypewriterMode(!document.body.classList.contains('typewriter-mode'));
+        byId('menubar').querySelector('button[tabindex="0"]').focus();
+        return;
     }
-    if (!event.ctrlKey && !event.metaKey) return;
+    let command = { F8: 'focus', F9: 'typewriter', F3: event.shiftKey ? 'previousMatch' : 'nextMatch' }[event.key];
+    const mod = event.ctrlKey || event.metaKey;
     const key = event.key.toLowerCase();
-    if (key === '/') {
-        event.preventDefault();
-        setMode(mode === 'source' ? 'write' : 'source');
+    if (mod && event.altKey && /^Digit[0-6]$/.test(event.code)) command = 'heading' + event.code.at(-1);
+    if (mod && !event.altKey) {
+        const inOtherField = event.target.matches?.('input, textarea') && event.target !== source;
+        command = {
+            '/': mode === 'source' ? 'write' : 'source',
+            s: event.shiftKey ? 'markdown' : 'save', o: 'import', n: 'new', p: 'print',
+            f: 'find', h: 'replace', k: inOtherField ? undefined : 'link',
+            c: event.shiftKey && !inOtherField ? 'copyMarkdown' : undefined
+        }[key];
     }
-    if (key === 's') {
-        event.preventDefault();
-        if (event.shiftKey) void exportDocument('markdown');
-        else if (activeId) void saveDocument(activeId, true);
-    }
-    if (key === 'o') {
-        event.preventDefault();
-        picker.click();
-    }
-    if (key === 'n') {
-        event.preventDefault();
-        newDocument(false);
-    }
+    if (!command || !commandEnabled(commands.get(command))) return;
+    event.preventDefault();
+    void runCommand(command);
 });
 
 async function start() {
     setSidebar(!mobile.matches);
     mobile.addEventListener('change', event => setSidebar(!event.matches));
-    setTheme(readPreference('theme', 'light') === 'dark' ? 'dark' : 'light');
+    setTheme(readPreference('theme', 'light'));
+    setZoom(readPreference('markdown-editor:zoom', 100));
     iconify();
     const cached = readCachedFiles();
     try {
@@ -561,7 +690,7 @@ async function start() {
         files.set(id, {
             id, name: '开始写作.md', parentId: null, path: '/', isFolder: false,
             localOnly: true, recoverOnly: true,
-            content: '# 开始写作\n\n在这里直接编辑 Markdown。使用工具栏设置格式，也可以输入熟悉的 Markdown 符号。\n\n## 试试看\n\n- 输入 **粗体** 和 *斜体*\n- 在「插入」中添加表格、代码块或公式\n- 打开侧栏「大纲」跳到任意标题\n\n> 用 Ctrl / Cmd + / 随时查看 Markdown 源码。'
+            content: '# 开始写作\n\n在这里直接编辑 Markdown。用左上角菜单排版，或者输入熟悉的 Markdown 符号。\n\n## 试试看\n\n- 在「格式」中选择 **粗体** 或 *斜体*\n- 在「段落」中插入表格、代码块或公式\n- 在「视图」中打开大纲，跳到任意标题\n\n> 用 Ctrl / Cmd + / 随时查看 Markdown 源码。'
         });
         cacheFiles(files);
     }
