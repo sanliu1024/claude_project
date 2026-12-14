@@ -8,3 +8,5 @@ public/build/
 .DS_Store
 .netlify/
 .vercel/
+.claude/settings.local.json
+.codex/config.toml
